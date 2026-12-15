@@ -316,7 +316,7 @@
                     <object folder="0" file="0" x="-200" y="370" angle="359.225"/>
                 </key>
             </timeline>
-            <timeline id="3" name="meh_pidor">
+            <timeline id="3" name="supp_1">
                 <key id="0" spin="0">
                     <object folder="3" file="0" x="-26" y="122" angle="0"/>
                 </key>
@@ -592,7 +592,7 @@
                     <object folder="0" file="0" x="-199.993191" y="370.006717" angle="0"/>
                 </key>
             </timeline>
-            <timeline id="3" name="meh_pidor">
+            <timeline id="3" name="supp_1">
                 <key id="0" spin="0">
                     <object folder="3" file="0" x="-25" y="120" angle="0"/>
                 </key>
@@ -796,7 +796,7 @@
                     <object folder="0" file="0" x="-200" y="370" angle="359.225"/>
                 </key>
             </timeline>
-            <timeline id="3" name="meh_pidor">
+            <timeline id="3" name="supp_1">
                 <key id="0" spin="-1">
                     <object folder="3" file="0" x="-26.8432" y="119.307122" angle="1.207" scale_y="0.95"/>
                 </key>
@@ -970,7 +970,7 @@
                     <object folder="0" file="0" x="-199.993191" y="370.006717" angle="0"/>
                 </key>
             </timeline>
-            <timeline id="3" name="meh_pidor">
+            <timeline id="3" name="supp_1">
                 <key id="0" spin="0">
                     <object folder="3" file="0" x="-25" y="120" angle="0"/>
                 </key>
@@ -1264,7 +1264,7 @@
                     <object folder="0" file="0" x="-200" y="370" angle="359.225"/>
                 </key>
             </timeline>
-            <timeline id="3" name="meh_pidor">
+            <timeline id="3" name="supp_1">
                 <key id="0" spin="0">
                     <object folder="3" file="0" x="-25" y="120" angle="0"/>
                 </key>

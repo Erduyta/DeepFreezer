@@ -7,78 +7,40 @@ local assets=
 	Asset("ANIM", "anim/deep_freezer.zip"),
 }
 
+local prefabs =
+{
+    "collapse_small",
+    "alterguardianhatshard",
+    "collapsed_treasurechest",
+}
+
+local WORK_LEFT = 3
+
 local function clearitemslayers(inst)
-    inst.AnimState:Hide("meh_pidor")
+    inst.AnimState:Hide("supp_1")
     inst.AnimState:Hide("supp_2")
     inst.AnimState:Hide("supp_3")
     inst.AnimState:Hide("supp_4")
 end
-
-local function printTable(tbl, indent)
-    indent = indent or 0
-    local indentString = string.rep("  ", indent)
-
-    if type(tbl) ~= "table" then
-        print(indentString .. tostring(tbl))
-        return
-    end
-
-    print(indentString .. "{")
-    for key, value in pairs(tbl) do
-        local keyString = tostring(key)
-        if type(value) == "table" then
-            print(indentString .. "  [" .. keyString .. "] = ")
-            printTable(value, indent + 1)
-        else
-            print(indentString .. "  [" .. keyString .. "] = " .. tostring(value))
-        end
-    end
-    print(indentString .. "}")
-end
-
 
 local function getstatus(inst, viewer)
 	return inst._chestupgrade_stacksize and "UPGRADED_STACKSIZE" or nil
 end
 
 
-local function OnUpgrade(inst, performer, upgraded_from_item)
-    local numupgrades = inst.components.upgradeable.numupgrades
-    if numupgrades == 1 then
-        inst._chestupgrade_stacksize = true
-        if inst.components.container ~= nil then -- NOTES(JBK): The container component goes away in the burnt load but we still want to apply builds.
-            inst.components.container:Close()
-            inst.components.container:EnableInfiniteStackSize(true)
-            inst.components.inspectable.getstatus = getstatus
-        end
-    end
-    inst.components.upgradeable.upgradetype = nil
-
-    if inst.components.lootdropper ~= nil then
-        inst.components.lootdropper:SetLoot({ "alterguardianhatshard" })
-    end
-end
-
-
 local function updateitemslayers(inst)
     clearitemslayers(inst)
     local full_part = GetTableSize(inst.components.container.slots)/inst.components.container.numslots
-    print(full_part)
     if full_part >= 0.25 then
-        print("hide1")
-        printTable(inst.AnimState)
-        inst.AnimState:Show("meh_pidor")
+        inst.AnimState:Show("supp_1")
     end
     if full_part >= 0.5 then
-        print("hide2")
         inst.AnimState:Show("supp_2")
     end
     if full_part >= 0.75 then
-        print("hide3")
         inst.AnimState:Show("supp_3")
     end
     if full_part >= 1 then
-        print("hide4")
         inst.AnimState:Show("supp_4")
     end
 end
@@ -119,6 +81,139 @@ local function onhit(inst, worker)
         inst.AnimState:PushAnimation("closed", false)
         inst.components.container:Close()
     end
+end
+
+--------------------------------------------------------------------------
+-- Upgraded freezer (infinite stacks). Mirrors the upgraded treasure chest in
+-- the game's treasurechest.lua: whatever does not fit on the ground stays in a
+-- collapsed pile instead of being deleted or spawned as hundreds of stacks.
+
+local function ShouldCollapse(inst)
+    local container = inst.components.container
+    if container == nil or not container.infinitestacksize then
+        return false
+    end
+    -- DropEverything(nil, true) has already run, so everything left is overstack.
+    local overstacks = 0
+    for _, item in pairs(container.slots) do
+        local stackable = item.components.stackable
+        if stackable ~= nil then
+            overstacks = overstacks + math.ceil(stackable:StackSize() / (stackable.originalmaxsize or stackable.maxsize))
+            if overstacks >= TUNING.COLLAPSED_CHEST_EXCESS_STACKS_THRESHOLD then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+local function ConvertToCollapsed(inst, droploot, burnt)
+    if inst.components.burnable ~= nil and inst.components.burnable:IsBurning() then
+        inst.components.burnable:Extinguish()
+    end
+
+    local x, y, z = inst.Transform:GetWorldPosition()
+    if droploot then
+        local fx = SpawnPrefab("collapse_small")
+        fx.Transform:SetPosition(x, y, z)
+        fx:SetMaterial("metal")
+        if burnt then
+            inst:AddTag("burnt")
+            inst.components.lootdropper:DropLoot()
+            inst:RemoveTag("burnt")
+        else
+            inst.components.lootdropper:DropLoot()
+        end
+    end
+
+    inst.components.container:Close()
+    inst.components.workable:SetWorkLeft(WORK_LEFT)
+
+    local pile = SpawnPrefab("collapsed_treasurechest")
+    pile.Transform:SetPosition(x, y, z)
+    pile:SetChest(inst, burnt)
+end
+
+-- Returns true if the freezer has turned into a pile and must not be removed.
+local function DropOrCollapse(inst, droploot, burnt)
+    if inst.components.container == nil then
+        return false
+    end
+    if ShouldCollapse(inst) then
+        inst.components.container:DropEverythingUpToMaxStacks(TUNING.COLLAPSED_CHEST_MAX_EXCESS_STACKS_DROPS)
+        if not inst.components.container:IsEmpty() then
+            ConvertToCollapsed(inst, droploot, burnt)
+            return true
+        end
+    else
+        -- There may still be some overstacks, just not enough to collapse.
+        inst.components.container:DropEverything()
+    end
+    return false
+end
+
+local function onhit_upgraded(inst, worker)
+    if not inst:HasTag("burnt") then
+        inst.AnimState:PlayAnimation("hit")
+        if inst.components.container ~= nil then
+            inst.components.container:DropEverything(nil, true)
+            updateitemslayers(inst)
+            inst.components.container:Close()
+        end
+        inst.AnimState:PushAnimation("closed", false)
+    end
+end
+
+local function onhammered_upgraded(inst, worker)
+    if not DropOrCollapse(inst, true, false) then
+        onhammered(inst, worker)
+    end
+end
+
+local function onrestoredfromcollapsed(inst)
+    inst.AnimState:PlayAnimation("place")
+    inst.AnimState:PushAnimation("closed", false)
+    updateitemslayers(inst)
+    inst.SoundEmitter:PlaySound("dontstarve/common/icebox_craft")
+end
+
+local function onburnt(inst)
+    inst.components.upgradeable.upgradetype = nil
+    inst.components.inspectable.getstatus = nil
+
+    if inst.components.container ~= nil then
+        inst.components.container:DropEverything(nil, true)
+    end
+    if not DropOrCollapse(inst, true, true) then
+        DefaultBurntStructureFn(inst)
+    end
+end
+
+local function ondeconstructstructure(inst, caster)
+    if inst.components.upgradeable.numupgrades > 0 then
+        inst.components.lootdropper:SpawnLootPrefab("alterguardianhatshard")
+    end
+    inst.no_delete_on_deconstruct = DropOrCollapse(inst, false, false) or nil
+end
+
+local function OnUpgrade(inst, performer, upgraded_from_item)
+    local numupgrades = inst.components.upgradeable.numupgrades
+    if numupgrades == 1 then
+        inst._chestupgrade_stacksize = true
+        if inst.components.container ~= nil then -- NOTES(JBK): The container component goes away in the burnt load but we still want to apply builds.
+            inst.components.container:Close()
+            inst.components.container:EnableInfiniteStackSize(true)
+            inst.components.inspectable.getstatus = getstatus
+        end
+    end
+    inst.components.upgradeable.upgradetype = nil
+
+    if inst.components.lootdropper ~= nil then
+        inst.components.lootdropper:SetLoot({ "alterguardianhatshard" })
+    end
+    inst.components.workable:SetOnWorkCallback(onhit_upgraded)
+    inst.components.workable:SetOnFinishCallback(onhammered_upgraded)
+    inst:ListenForEvent("restoredfromcollapsed", onrestoredfromcollapsed)
 end
 
 local function onbuilt(inst)
@@ -163,6 +258,7 @@ local function fn(Sim)
     inst.AnimState:SetBank("deep_freezer")
     inst.AnimState:SetBuild("deep_freezer")
     inst.AnimState:PlayAnimation("closed", true)
+    clearitemslayers(inst) -- empty until something is put inside
 
     inst:AddTag("structure")
 
@@ -196,16 +292,18 @@ local function fn(Sim)
     inst:AddComponent("preserver")
     inst.components.preserver:SetPerishRateMultiplier(0)
     MakeMediumBurnable(inst, nil, nil, true)
+    inst.components.burnable:SetOnBurntFn(onburnt)
     inst:AddComponent("workable")
     inst.components.workable:SetWorkAction(ACTIONS.HAMMER)
-    inst.components.workable:SetWorkLeft(3)
+    inst.components.workable:SetWorkLeft(WORK_LEFT)
     inst.components.workable:SetOnFinishCallback(onhammered)
     inst.components.workable:SetOnWorkCallback(onhit)
     inst:ListenForEvent("onbuilt", onbuilt)
+    inst:ListenForEvent("ondeconstructstructure", ondeconstructstructure)
     return inst
 end
 
-return Prefab( "common/deep_freezer", fn, assets),
+return Prefab( "common/deep_freezer", fn, assets, prefabs),
     --MakePlacer("common/deep_freezer_placer", "icebox", "ice_box", "closed")
 	MakePlacer("common/deep_freezer_placer", "deep_freezer", "deep_freezer", "closed")
 

@@ -30,3 +30,9 @@ create_github_repo.sh
 
 # IPython Notebook
 .ipynb_checkpoints/
+
+# Clean copy for the Workshop uploader
+release/
+
+# Local test checklist
+TESTING.md
